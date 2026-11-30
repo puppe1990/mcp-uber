@@ -1,6 +1,6 @@
 # AGENTS.md
 
-MCP stdio server that books Uber rides. `README.md` covers Uber developer setup and the OAuth flow.
+MCP stdio server for Uber. Official OAuth tools book sandbox rides. `uber_quote` reads live rider fares from `m.uber.com` using a Network Listener session cookie. `uber_chamar` requests a live web ride (`TripRequest`) only when `confirm=true`. `uber_status` reads GetStatus (accepted + ETA). `README.md` covers Uber developer setup and the OAuth flow.
 
 ## Commands
 
@@ -15,13 +15,19 @@ MCP stdio server that books Uber rides. `README.md` covers Uber developer setup 
 ## Structure
 
 - `src/index.ts` — bootstrap: dotenv, stdio transport, direct-execution guard
-- `src/server.ts` — `createUberServer(uberClient)`: wires tool list + call handlers into an MCP `Server`
+- `src/server.ts` — `createUberServer(uberClient, options?)`: wires tool list + call handlers into an MCP `Server`
 - `src/tool-handlers.ts` — one handler per tool + `requireUserToken` lookups
 - `src/tools.ts` — zod input schemas, zod→JSON schema conversion, `uberTools` definitions
 - `src/config.ts` — `readUberConfig(env)`: env vars → `UberConfig` with defaults
 - `src/uber-client.ts` — thin Uber HTTP client (axios)
+- `src/quote.ts` — `uber_quote` orchestration (session → places → Products)
+- `src/request-ride.ts` — `uber_chamar` orchestration (confirm → GetStatus → places → Products → TripRequest)
+- `src/trip-status.ts` — `uber_status` (GetStatus → accepted / ETA)
+- `src/trip-request.ts` — `buildTripRequestVariables` + `requireUberPlace`
+- `src/web-session.ts` / `src/network-listener.ts` — rider cookie from NL; never echo it
+- `src/places.ts` / `src/graphql.ts` / `src/products.ts` / `src/queries.ts` — www place search + Products/GetStatus/TripRequest queries
 - `src/oauth-callback-server.ts` — standalone local OAuth callback; excluded from `npm run build`
-- Tests live in `tests/`; `tests/server.test.ts` drives every tool end-to-end over `InMemoryTransport`
+- Tests live in `tests/`; `tests/server.test.ts` drives tools over `InMemoryTransport`
 
 ## Conventions
 
@@ -34,11 +40,14 @@ MCP stdio server that books Uber rides. `README.md` covers Uber developer setup 
 ## Testing
 
 - New behavior requires a new test; bugfixes require a regression test.
-- Uber HTTP is mocked (`vi.mock('axios')`); tests must run headless, with no credentials and no network.
+- Uber HTTP is mocked (`vi.mock('axios')` or injected `fetchImpl`); tests must run headless, with no credentials and no network.
 - Token state is per `createUberServer` call — build a fresh server per test via `InMemoryTransport`.
+- `uber_quote` / `uber_chamar` / `uber_status` inject `loadContext` + `fetchImpl` in tests. Never live-fire `TripRequest`. `uber_chamar` refuses unless `confirm=true` and GetStatus is idle (`Looking`).
 
 ## Boundaries
 
 - Ask before: force-push, rewriting `main`, npm publish.
 - Never commit `.env`, tokens or real Uber credentials.
+- Never print NL cookies, `sid`, `jwt-session`, payment UUIDs, fare UUIDs, card PAN, driver or plate.
+- `uber_chamar` is the live web request path. `uber_request_ride` stays OAuth sandbox.
 - Pre-commit runs lint-staged + `npm test`; fix the failure instead of using `--no-verify`.

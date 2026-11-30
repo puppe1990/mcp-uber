@@ -1,16 +1,23 @@
+import { quoteRide, type QuoteDeps } from './quote.js';
+import { requestRide } from './request-ride.js';
+import { readTripStatus } from './trip-status.js';
 import type { UberClient } from './uber-client.js';
 import {
   AuthorizeSchema,
   CancelRideSchema,
+  ChamarSchema,
   PriceEstimateSchema,
+  QuoteSchema,
   RequestRideSchema,
   RideStatusSchema,
   SetTokenSchema,
+  StatusSchema,
 } from './tools.js';
 
 export interface ToolContext {
   uberClient: UberClient;
   userTokens: Map<string, string>;
+  quoteDeps: QuoteDeps;
 }
 
 export type ToolHandler = (context: ToolContext, args: unknown) => Promise<string>;
@@ -84,6 +91,24 @@ const handleCancelRide: ToolHandler = async ({ uberClient, userTokens }, args) =
   return 'Ride cancelled successfully';
 };
 
+const handleQuote: ToolHandler = async ({ quoteDeps }, args) => {
+  const { destino, origem, paradas } = QuoteSchema.parse(args);
+  const result = await quoteRide({ destino, origem, paradas }, quoteDeps);
+  return JSON.stringify(result, null, 2);
+};
+
+const handleChamar: ToolHandler = async ({ quoteDeps }, args) => {
+  const { destino, origem, paradas, produto, confirm } = ChamarSchema.parse(args);
+  const result = await requestRide({ destino, origem, paradas, produto, confirm }, quoteDeps);
+  return JSON.stringify(result, null, 2);
+};
+
+const handleStatus: ToolHandler = async ({ quoteDeps }, args) => {
+  const { origem } = StatusSchema.parse(args ?? {});
+  const result = await readTripStatus({ origem }, quoteDeps);
+  return JSON.stringify(result, null, 2);
+};
+
 export const toolHandlers: Record<string, ToolHandler> = {
   uber_get_auth_url: handleGetAuthUrl,
   uber_set_access_token: handleSetAccessToken,
@@ -91,4 +116,7 @@ export const toolHandlers: Record<string, ToolHandler> = {
   uber_request_ride: handleRequestRide,
   uber_get_ride_status: handleGetRideStatus,
   uber_cancel_ride: handleCancelRide,
+  uber_quote: handleQuote,
+  uber_chamar: handleChamar,
+  uber_status: handleStatus,
 };

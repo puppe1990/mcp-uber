@@ -1,12 +1,18 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import type { QuoteDeps } from './quote.js';
 import { toolHandlers } from './tool-handlers.js';
 import { uberTools } from './tools.js';
 import type { UberClient } from './uber-client.js';
 
-export function createUberServer(uberClient: UberClient): Server {
+export interface UberServerOptions {
+  quoteDeps?: QuoteDeps;
+}
+
+export function createUberServer(uberClient: UberClient, options: UberServerOptions = {}): Server {
   // In-memory token store: demo only. Swap for secure per-user storage before production use.
   const userTokens = new Map<string, string>();
+  const quoteDeps = options.quoteDeps ?? {};
 
   const server = new Server(
     { name: 'mcp-uber', version: '1.0.0' },
@@ -26,7 +32,7 @@ export function createUberServer(uberClient: UberClient): Server {
         );
       }
 
-      const text = await handler({ uberClient, userTokens }, args);
+      const text = await handler({ uberClient, userTokens, quoteDeps }, args);
       return { content: [{ type: 'text', text }] };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
