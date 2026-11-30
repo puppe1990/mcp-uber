@@ -38,13 +38,52 @@ export const CancelRideSchema = z.object({
   requestId: z.string().describe('Ride request ID to cancel'),
 });
 
+export const QuoteSchema = z.object({
+  destino: z.string().describe('Destino da corrida (endereço ou lat,lng)'),
+  origem: z
+    .string()
+    .optional()
+    .describe('Origem da corrida (endereço ou lat,lng). Sem origem, usa a última da sessão.'),
+  paradas: z
+    .array(z.string())
+    .optional()
+    .describe('Paradas extras entre origem e destino, na ordem da viagem (endereço ou lat,lng).'),
+});
+
+export const ChamarSchema = z.object({
+  destino: z.string().describe('Destino da corrida (endereço). lat,lng não tem id da Uber.'),
+  origem: z
+    .string()
+    .optional()
+    .describe('Origem da corrida (endereço). Sem origem, usa a última da sessão.'),
+  paradas: z
+    .array(z.string())
+    .optional()
+    .describe('Paradas extras entre origem e destino, na ordem da viagem (endereço).'),
+  produto: z
+    .string()
+    .optional()
+    .describe('Produto a chamar (nome ou id). Sem produto, usa o default da grade.'),
+  confirm: z
+    .boolean()
+    .describe('Precisa ser true para disparar o TripRequest. Sem confirm=true a tool recusa.'),
+});
+
+export const StatusSchema = z.object({
+  origem: z
+    .string()
+    .optional()
+    .describe('Ponto para o GetStatus (endereço ou lat,lng). Sem origem, usa a última da sessão.'),
+});
+
 interface JsonSchemaProperty {
-  type: 'string' | 'number';
+  type: 'string' | 'number' | 'array' | 'boolean';
+  items?: { type: 'string' };
   description?: string;
 }
 
-// MCP expects JSON Schema while inputs are authored as zod schemas. Only string/number
-// properties are supported today — extend here when a tool needs another input kind.
+// MCP expects JSON Schema while inputs are authored as zod schemas. String, number and
+// string[] properties are supported — extend here when a tool needs another input kind.
 export function zodToJsonSchema(schema: z.ZodObject<z.ZodRawShape>): Tool['inputSchema'] {
   const properties: Record<string, JsonSchemaProperty> = {};
   const required: string[] = [];
@@ -62,6 +101,10 @@ export function zodToJsonSchema(schema: z.ZodObject<z.ZodRawShape>): Tool['input
       properties[key] = { type: 'string' };
     } else if (baseType instanceof z.ZodNumber) {
       properties[key] = { type: 'number' };
+    } else if (baseType instanceof z.ZodBoolean) {
+      properties[key] = { type: 'boolean' };
+    } else if (baseType instanceof z.ZodArray && baseType.element instanceof z.ZodString) {
+      properties[key] = { type: 'array', items: { type: 'string' } };
     }
 
     const description = zodType._def.description;
@@ -103,5 +146,23 @@ export const uberTools: Tool[] = [
     name: 'uber_cancel_ride',
     description: 'Cancel an ongoing ride request',
     inputSchema: zodToJsonSchema(CancelRideSchema),
+  },
+  {
+    name: 'uber_quote',
+    description:
+      'Consulta valores de corrida na Uber web com a sessão do Network Listener. Não pede a corrida.',
+    inputSchema: zodToJsonSchema(QuoteSchema),
+  },
+  {
+    name: 'uber_chamar',
+    description:
+      'Pede a corrida na Uber web (mutation TripRequest). Só dispara com confirm=true. Recusa se já tem corrida. Não é o OAuth sandbox uber_request_ride.',
+    inputSchema: zodToJsonSchema(ChamarSchema),
+  },
+  {
+    name: 'uber_status',
+    description:
+      'Lê GetStatus da corrida web: se o motorista aceitou e o ETA até o embarque. Não pede corrida. Não devolve nome, placa nem uuid.',
+    inputSchema: zodToJsonSchema(StatusSchema),
   },
 ];

@@ -7,8 +7,10 @@ An MCP (Model Context Protocol) server for booking Uber rides through AI assista
 ## Features
 
 - OAuth 2.0 authentication with Uber
-- Get price estimates for rides
-- Request Uber rides
+- Live rider fare quotes via `uber_quote` (Network Listener session on `m.uber.com`)
+- Live web ride request via `uber_chamar` (`confirm=true`, mutation `TripRequest`)
+- Get price estimates for rides (official API, OAuth)
+- Request Uber rides (OAuth sandbox `uber_request_ride`)
 - Check ride status
 - Cancel rides
 
@@ -121,6 +123,9 @@ Add to your Claude Desktop configuration:
 4. **uber_request_ride** - Request an Uber ride
 5. **uber_get_ride_status** - Check ride request status
 6. **uber_cancel_ride** - Cancel a ride request
+7. **uber_quote** - Live personal fares from the rider web session (address or `lat,lng`, optional `paradas[]`). Does not request a ride. Needs a captured `m.uber.com` login in Network Listener (`~/.config/network-listener/config.json`, or `NL_SERVER_URL` / `NL_TOKEN`). Extra stops go in GraphQL `destinations` before the final drop. Never logs cookies or payment UUIDs.
+8. **uber_chamar** - Requests the ride on the rider web session (mutation `TripRequest`). Requires `confirm=true`. Refuses if GetStatus is already on a trip. Needs an Uber place id (address, not bare `lat,lng`). Optional `produto` and `paradas[]`. Returns `{ uuid, produto, preco, origem, destino, paradas }` without cookie, payment or fare UUIDs.
+9. **uber_status** - Live GetStatus: whether the driver accepted and minutes to pickup (`eta_min` / `eta_texto`). Optional `origem`. Does not request a ride. Omits driver name, plate and uuid.
 
 ## OAuth Flow
 
