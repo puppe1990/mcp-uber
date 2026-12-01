@@ -24,7 +24,7 @@ MCP stdio server for Uber. Official OAuth tools book sandbox rides. `uber_quote`
 - `src/request-ride.ts` — `uber_chamar` orchestration (confirm → GetStatus → places → Products → TripRequest)
 - `src/trip-status.ts` — `uber_status` (GetStatus → accepted / ETA)
 - `src/trip-request.ts` — `buildTripRequestVariables` + `requireUberPlace`
-- `src/web-session.ts` / `src/network-listener.ts` — rider cookie from NL; never echo it
+- `src/web-session.ts` / `src/network-listener.ts` — rider cookie from NL; payment from `/api/endpoints` Products when the recent list is GetStatus-only; never echo cookie or payment UUID
 - `src/places.ts` / `src/graphql.ts` / `src/products.ts` / `src/queries.ts` — www place search + Products/GetStatus/TripRequest queries
 - `src/oauth-callback-server.ts` — standalone local OAuth callback; excluded from `npm run build`
 - Tests live in `tests/`; `tests/server.test.ts` drives tools over `InMemoryTransport`

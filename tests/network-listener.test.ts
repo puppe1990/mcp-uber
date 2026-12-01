@@ -189,6 +189,90 @@ describe('findRiderContext graphql filter', () => {
   });
 });
 
+describe('findRiderContext Products endpoints', () => {
+  it('loads payment from NL Products endpoints when the recent list is only GetStatus', async () => {
+    const calls: string[] = [];
+    const fetchImpl: typeof fetch = async (url) => {
+      const href = String(url);
+      calls.push(href);
+      if (href.includes('/api/endpoints?')) {
+        return jsonResponse({
+          items: [
+            {
+              operationName: 'GetStatus',
+              requestIds: [1, 2],
+            },
+            {
+              operationName: 'Products',
+              requestIds: [50, 99],
+            },
+          ],
+        });
+      }
+      if (href.includes('/api/requests?')) {
+        return jsonResponse({
+          items: [
+            { id: 1, startedAt: 300, path: '/go/graphql' },
+            { id: 2, startedAt: 200, path: '/go/graphql' },
+          ],
+        });
+      }
+      if (href.endsWith('/1') || href.endsWith('/2')) {
+        return jsonResponse({
+          id: href.endsWith('/1') ? 1 : 2,
+          requestHeaders: { cookie: FAKE_COOKIE },
+          requestBody: JSON.stringify({
+            operationName: 'GetStatus',
+            variables: { latitude: -23.54, longitude: -46.59 },
+          }),
+          responseBody: JSON.stringify({
+            data: {
+              status: {
+                city: { id: 458 },
+                coordinate: { latitude: -23.54, longitude: -46.59 },
+              },
+            },
+          }),
+        });
+      }
+      if (href.endsWith('/99')) {
+        return jsonResponse({
+          id: 99,
+          requestHeaders: { cookie: FAKE_COOKIE },
+          requestBody: JSON.stringify({
+            operationName: 'Products',
+            variables: {
+              pickup: { latitude: -23.54, longitude: -46.59 },
+              payment: {
+                paymentProfileUUID: 'pay-uuid-endpoints',
+                profileType: 'Personal',
+                profileUUID: 'profile-uuid-endpoints',
+                uberCashToggleOn: true,
+              },
+            },
+          }),
+        });
+      }
+      throw new Error(`unexpected fetch ${href}`);
+    };
+
+    const context = await findRiderContext({
+      fetchImpl,
+      env: { NL_SERVER_URL: 'https://nl.example', NL_TOKEN: 'token' },
+      readFileImpl: async () => '{}',
+    });
+
+    expect(context.payment?.paymentProfileUUID).toBe('pay-uuid-endpoints');
+    expect(context.session?.cookie).toBe(FAKE_COOKIE);
+    expect(calls.some((url) => url.includes('/api/endpoints?'))).toBe(true);
+    expect(
+      decodeURIComponent(calls.find((url) => url.includes('/api/endpoints?')) ?? ''),
+    ).toContain('hosts=m.uber.com');
+    expect(calls.some((url) => url.endsWith('/99'))).toBe(true);
+    expect(calls.some((url) => url.endsWith('/50'))).toBe(false);
+  });
+});
+
 describe('requireRiderSession', () => {
   it('throws the recapture message when NL has no Uber session', async () => {
     const fetchImpl: typeof fetch = async (url) =>

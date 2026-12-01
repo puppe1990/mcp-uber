@@ -14,6 +14,7 @@ export const DEFAULT_CONFIG_PATH = join(homedir(), '.config', 'network-listener'
 export const UBER_HOST = 'm.uber.com';
 export const DEFAULT_LIST_LIMIT = 40;
 export const DEFAULT_MAX_LOOKUPS = 25;
+export const DEFAULT_PRODUCT_LOOKUPS = 8;
 
 export interface NetworkListenerConfig {
   serverUrl: string;
@@ -168,6 +169,45 @@ function shouldInspectRecord(item: Record<string, unknown>): boolean {
   return path.includes('graphql');
 }
 
+function endpointRows(payload: unknown): Record<string, unknown>[] {
+  if (Array.isArray(payload)) {
+    return payload.filter((row): row is Record<string, unknown> => Boolean(asRecord(row)));
+  }
+  return requestItems(payload);
+}
+
+function newestProductCaptureIds(payload: unknown): Array<number | string> {
+  const products = endpointRows(payload).find((row) => row.operationName === 'Products');
+  const ids = Array.isArray(products?.requestIds) ? products.requestIds : [];
+  return [...ids].reverse();
+}
+
+function paymentHintsFromRecord(record: Record<string, unknown> | null): {
+  payment?: UberPayment;
+  pickup?: Coordinate;
+} {
+  const hints = extractQuoteHints({
+    requestBody: bodyField(record ?? {}, 'requestBody'),
+    responseBody: bodyField(record ?? {}, 'responseBody'),
+  });
+  if (hints?.operationName !== 'Products' || !hints.payment?.paymentProfileUUID) return {};
+  return { payment: hints.payment, pickup: hints.pickup };
+}
+
+async function paymentFromProductEndpoints(
+  config: NetworkListenerConfig,
+  fetchImpl: typeof fetch,
+): Promise<{ payment?: UberPayment; pickup?: Coordinate }> {
+  const query = new URLSearchParams({ hosts: UBER_HOST });
+  const payload = await getJson(config, `/api/endpoints?${query}`, fetchImpl);
+  for (const id of newestProductCaptureIds(payload).slice(0, DEFAULT_PRODUCT_LOOKUPS)) {
+    const record = asRecord(await getJson(config, `/api/requests/${id}`, fetchImpl));
+    const hints = paymentHintsFromRecord(record);
+    if (hints.payment) return hints;
+  }
+  return {};
+}
+
 export async function findRiderContext(deps: NetworkListenerDeps = {}): Promise<RiderContext> {
   const { config, fetchImpl, items, maxLookups } = await listUberRecords(deps);
   const context: RiderContext = { session: null };
@@ -197,6 +237,12 @@ export async function findRiderContext(deps: NetworkListenerDeps = {}): Promise<
       if (hints.cityId) context.cityId = hints.cityId;
     }
     if (context.session && (context.payment || productsPickup) && statusPickup) break;
+  }
+
+  if (!context.payment) {
+    const fromProducts = await paymentFromProductEndpoints(config, fetchImpl);
+    context.payment = fromProducts.payment;
+    productsPickup = productsPickup ?? fromProducts.pickup;
   }
 
   context.pickup = statusPickup ?? productsPickup;

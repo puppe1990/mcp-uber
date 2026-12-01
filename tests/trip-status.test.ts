@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GET_STATUS_QUERY } from '../src/queries.js';
 import { parseTripStatus, readTripStatus } from '../src/trip-status.js';
 import type { RiderContext } from '../src/network-listener.js';
 import { SESSION_EXPIRED_MESSAGE } from '../src/web-session.js';
@@ -210,5 +211,10 @@ describe('readTripStatus', () => {
         },
       ),
     ).rejects.toThrow(SESSION_EXPIRED_MESSAGE);
+  });
+
+  it('declares GetStatus coordinates as non-null Float', () => {
+    expect(GET_STATUS_QUERY).toContain('$latitude: Float!');
+    expect(GET_STATUS_QUERY).toContain('$longitude: Float!');
   });
 });
