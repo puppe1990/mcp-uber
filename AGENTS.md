@@ -11,6 +11,7 @@ MCP stdio server for Uber. Official OAuth tools book sandbox rides. `uber_quote`
 - Format: `npm run format` (check: `npm run format:check`)
 - Build: `npm run build`
 - Full gate: `npm run lint && npm run format:check && npm run typecheck && npm test && npm run build`
+- Live CLI (after `npm run build`): `node scripts/quote.mjs --origem … --destino … --paradas …` and `node scripts/chamar.mjs --destino … --produto Comfort --confirm`. Prints produto/R$/endereços; never uuid. Grok sandbox cannot read `ferramentas/mcp-uber`; copy dist+scripts to `~/.cache/mcp-uber` and point `[mcp_servers.uber] args` at that `dist/index.js`.
 
 ## Structure
 
