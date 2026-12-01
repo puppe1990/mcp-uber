@@ -40,7 +40,7 @@ export const PRODUCTS_QUERY = `query Products($destinations: [InputCoordinate!]!
   }
 }`;
 
-export const GET_STATUS_QUERY = `query GetStatus($latitude: Float, $longitude: Float) {
+export const GET_STATUS_QUERY = `query GetStatus($latitude: Float!, $longitude: Float!) {
   status(latitude: $latitude, longitude: $longitude) {
     clientStatus
     pollingIntervalMs
