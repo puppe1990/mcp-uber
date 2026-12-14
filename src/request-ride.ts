@@ -36,6 +36,7 @@ export interface RequestRideInput {
   paradas?: string[];
   produto?: string;
   confirm: boolean;
+  dry_run?: boolean;
 }
 
 export interface RequestRideResult {
@@ -45,6 +46,8 @@ export interface RequestRideResult {
   origem: QuotePlace;
   destino: QuotePlace;
   paradas: QuotePlace[];
+  dry_run?: boolean;
+  rendezvous_fallback: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -91,7 +94,7 @@ async function refineRendezvous(
   origem: ResolvedPlace,
   ticket: FareTicket,
   deps: QuoteDeps,
-): Promise<string> {
+): Promise<{ id: string; fallback: boolean }> {
   const payload = await postUberGraphql({
     session,
     operationName: 'PudoLocationRefinement',
@@ -109,8 +112,8 @@ async function refineRendezvous(
   const first = Array.isArray(locations) ? asRecord(locations[0]) : null;
   const points = Array.isArray(first?.accessPoints) ? first.accessPoints : [];
   const uuid = asRecord(points[0])?.uuid;
-  if (typeof uuid === 'string' && uuid) return uuid;
-  if (origem.id) return origem.id;
+  if (typeof uuid === 'string' && uuid) return { id: uuid, fallback: false };
+  if (origem.id) return { id: origem.id, fallback: true };
   throw new Error('Não achei o ponto de embarque (rendezvous) na Uber.');
 }
 
@@ -149,8 +152,8 @@ export async function requestRide(
   input: RequestRideInput,
   deps: QuoteDeps = {},
 ): Promise<RequestRideResult> {
-  if (input.confirm !== true) {
-    throw new Error('Chamar a Uber exige confirm=true.');
+  if (!input.dry_run && input.confirm !== true) {
+    throw new Error('Chamar a Uber exige confirm=true (ou dry_run=true para só simular).');
   }
   if (!input.destino?.trim()) {
     throw new Error('Passa o destino da corrida.');
@@ -169,11 +172,12 @@ export async function requestRide(
     userAgent: session.userAgent,
   });
   const paradas = await resolveParadas(input.paradas, origem, session, deps);
-  requireUberPlace(origem);
-  requireUberPlace(destino);
-  for (const stop of paradas) requireUberPlace(stop);
-
-  const payment = requirePayment(context.payment);
+  if (!input.dry_run) {
+    requireUberPlace(origem);
+    requireUberPlace(destino);
+    for (const stop of paradas) requireUberPlace(stop);
+  }
+  const payment = input.dry_run ? context.payment : requirePayment(context.payment);
   const products = await postUberGraphql({
     session,
     operationName: 'Products',
@@ -183,8 +187,24 @@ export async function requestRide(
   });
   const tickets = parseFareTickets(products);
   const ticket = pickFareTicket(tickets.produtos, tickets.default_vvid, input.produto);
-  const rendezvousId = await refineRendezvous(session, origem, ticket, deps);
+  const rendezvous =
+    input.dry_run && !origem.id
+      ? { id: '', fallback: true }
+      : await refineRendezvous(session, origem, ticket, deps);
+  if (input.dry_run) {
+    return {
+      uuid: '',
+      produto: ticket.nome,
+      preco: ticket.preco,
+      origem: toQuotePlace(origem),
+      destino: toQuotePlace(destino),
+      paradas: paradas.map(toQuotePlace),
+      dry_run: true,
+      rendezvous_fallback: rendezvous.fallback,
+    };
+  }
   await firePrePlusOnes(session, origem, ticket, deps);
+  const livePayment = requirePayment(payment);
   const requested = await postUberGraphql({
     session,
     operationName: 'TripRequest',
@@ -194,9 +214,9 @@ export async function requestRide(
       origem,
       destino,
       paradas,
-      payment,
+      payment: livePayment,
       nearbyVehiclesCount: status.nearbyVehiclesCount,
-      rendezvousId,
+      rendezvousId: rendezvous.id,
     }),
     fetchImpl: deps.fetchImpl,
   });
@@ -207,5 +227,6 @@ export async function requestRide(
     origem: toQuotePlace(origem),
     destino: toQuotePlace(destino),
     paradas: paradas.map(toQuotePlace),
+    rendezvous_fallback: rendezvous.fallback,
   };
 }

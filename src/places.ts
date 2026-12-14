@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from './http.js';
+import { createFilePlaceCache, DEFAULT_PLACE_CACHE_PATH, type PlaceCache } from './place-cache.js';
 import type { Coordinate } from './web-session.js';
 import { DEFAULT_USER_AGENT } from './web-session.js';
 
@@ -37,6 +39,9 @@ export interface PlaceDeps {
   fetchImpl?: typeof fetch;
   cookie?: string;
   userAgent?: string | null;
+  placeCache?: PlaceCache | null;
+  placesPath?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export function parseLatLng(text: string): Coordinate | null {
@@ -86,15 +91,29 @@ function wwwHeaders(deps: PlaceDeps): Record<string, string> {
 
 async function postJson(url: string, body: unknown, deps: PlaceDeps): Promise<unknown> {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const response = await fetchImpl(url, {
+  const response = await fetchWithTimeout(fetchImpl, url, {
     method: 'POST',
     headers: wwwHeaders(deps),
     body: JSON.stringify(body),
   });
   if (!response.ok) {
-    throw new Error(`Uber places ${url} falhou: ${response.status} ${response.statusText}`);
+    const detail = await response.text().catch(() => '');
+    throw new Error(
+      `Uber places ${url} falhou: ${response.status} ${response.statusText}${errorDetail(detail)}`,
+    );
   }
   return response.json();
+}
+
+function errorDetail(raw: string): string {
+  if (!raw) return '';
+  try {
+    const data = (JSON.parse(raw) as { data?: { message?: string; code?: string } }).data;
+    const message = data?.message ?? data?.code;
+    return message ? ` (${String(message)})` : '';
+  } catch {
+    return '';
+  }
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -174,15 +193,42 @@ async function loadPlaceDetails(deps: PlaceDeps, place: PlaceHit): Promise<Resol
   };
 }
 
+function resolvePlaceCache(deps: PlaceDeps): PlaceCache | null {
+  if (deps.placeCache === null) return null;
+  if (deps.placeCache) return deps.placeCache;
+  if (deps.env?.UBER_PLACES_CACHE === 'off') return null;
+  const path = deps.placesPath ?? deps.env?.UBER_PLACES_PATH ?? DEFAULT_PLACE_CACHE_PATH;
+  return createFilePlaceCache({ path });
+}
+
+function placeDetailsHint(query: string, deps: PlaceDeps): string {
+  const path = deps.placesPath ?? deps.env?.UBER_PLACES_PATH ?? DEFAULT_PLACE_CACHE_PATH;
+  return (
+    `Salve o lugar no cache (${path}): node scripts/place-save.mjs ` +
+    `--query "${query}" --id <id> --provider <provider> --lat <lat> --lng <lng>`
+  );
+}
+
 export async function resolvePlace(deps: PlaceDeps): Promise<ResolvedPlace> {
   const coords = parseLatLng(deps.query);
   if (coords) {
     return { latitude: coords.latitude, longitude: coords.longitude, label: deps.query.trim() };
   }
+  const cache = resolvePlaceCache(deps);
+  const cached = cache ? await cache.get(deps.query) : null;
+  if (cached) return { ...cached };
   const bias = deps.bias ?? SAO_PAULO_CENTER;
   const picked = pickPlace(await searchPlaces({ ...deps, bias }), deps.query);
   if (!picked) {
     throw new Error(`Não achei o endereço "${deps.query}" na Uber.`);
   }
-  return loadPlaceDetails(deps, picked);
+  try {
+    return await loadPlaceDetails(deps, picked);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('Missing RPC handler') || message.includes('loadTSPlaceDetails')) {
+      throw new Error(`${message}. ${placeDetailsHint(deps.query, deps)}`, { cause: error });
+    }
+    throw error;
+  }
 }

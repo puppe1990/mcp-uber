@@ -14,6 +14,8 @@ describe('parseChamarArgs', () => {
         '--produto',
         'Comfort',
         '--confirm',
+        '--dry-run',
+        '--json',
       ]),
     ).toEqual({
       origem: 'Rua Herval, 1211',
@@ -21,6 +23,8 @@ describe('parseChamarArgs', () => {
       paradas: ['Rua Júlio de Castilhos, 1067'],
       produto: 'Comfort',
       confirm: true,
+      dry_run: true,
+      json: true,
     });
   });
 
@@ -29,6 +33,8 @@ describe('parseChamarArgs', () => {
       destino: 'Xereta',
       paradas: [],
       confirm: false,
+      dry_run: false,
+      json: false,
     });
   });
 

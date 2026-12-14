@@ -25,6 +25,7 @@ const expectedToolNames = [
   'uber_quote',
   'uber_chamar',
   'uber_status',
+  'uber_health',
 ];
 
 interface TestSession {

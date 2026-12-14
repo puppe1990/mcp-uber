@@ -48,6 +48,10 @@ export const QuoteSchema = z.object({
     .array(z.string())
     .optional()
     .describe('Paradas extras entre origem e destino, na ordem da viagem (endereço ou lat,lng).'),
+  pago: z
+    .boolean()
+    .optional()
+    .describe('Inclui a forma de pagamento da sessão na cotação (padrão: true quando existir).'),
 });
 
 export const ChamarSchema = z.object({
@@ -67,7 +71,13 @@ export const ChamarSchema = z.object({
   confirm: z
     .boolean()
     .describe('Precisa ser true para disparar o TripRequest. Sem confirm=true a tool recusa.'),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe('Simula o pedido sem TripRequest: devolve produto, preço e rendezvous escolhidos.'),
 });
+
+export const HealthSchema = z.object({});
 
 export const StatusSchema = z.object({
   origem: z
@@ -164,5 +174,11 @@ export const uberTools: Tool[] = [
     description:
       'Lê GetStatus da corrida web: se o motorista aceitou e o ETA até o embarque. Não pede corrida. Não devolve nome, placa nem uuid.',
     inputSchema: zodToJsonSchema(StatusSchema),
+  },
+  {
+    name: 'uber_health',
+    description:
+      'Diagnóstico da sessão web: sessão e pagamento presentes, idade da captura e origem (Network Listener ou cache). Não devolve cookie.',
+    inputSchema: zodToJsonSchema(HealthSchema),
   },
 ];

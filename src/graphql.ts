@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './http.js';
 import {
   GRAPHQL_URL,
   SESSION_EXPIRED_MESSAGE,
@@ -28,6 +29,16 @@ function isAuthFailure(status: number, payload: unknown): boolean {
   return text.includes('unauthorized') || text.includes('not authenticated');
 }
 
+function errorDetail(payload: unknown): string {
+  const record = payload as {
+    errors?: Array<{ message?: unknown }>;
+    data?: { message?: unknown; code?: unknown };
+  } | null;
+  const message = record?.errors?.[0]?.message ?? record?.data?.message ?? record?.data?.code ?? '';
+  if (typeof message !== 'string' || !message) return '';
+  return ` (${message.slice(0, 200)})`;
+}
+
 export async function postUberGraphql({
   session,
   operationName,
@@ -35,7 +46,7 @@ export async function postUberGraphql({
   variables,
   fetchImpl = fetch,
 }: GraphqlRequest): Promise<unknown> {
-  const response = await fetchImpl(GRAPHQL_URL, {
+  const response = await fetchWithTimeout(fetchImpl, GRAPHQL_URL, {
     method: 'POST',
     headers: buildUberWebHeaders(session),
     body: JSON.stringify({ operationName, variables, query }),
@@ -46,7 +57,7 @@ export async function postUberGraphql({
   }
   if (!response.ok) {
     throw new Error(
-      `Uber GraphQL ${operationName} falhou: ${response.status} ${response.statusText}`,
+      `Uber GraphQL ${operationName} falhou: ${response.status} ${response.statusText}${errorDetail(payload)}`,
     );
   }
   return payload;

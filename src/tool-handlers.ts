@@ -1,4 +1,5 @@
 import { quoteRide, type QuoteDeps } from './quote.js';
+import { readRiderHealth } from './network-listener.js';
 import { requestRide } from './request-ride.js';
 import { readTripStatus } from './trip-status.js';
 import type { UberClient } from './uber-client.js';
@@ -6,6 +7,7 @@ import {
   AuthorizeSchema,
   CancelRideSchema,
   ChamarSchema,
+  HealthSchema,
   PriceEstimateSchema,
   QuoteSchema,
   RequestRideSchema,
@@ -92,20 +94,29 @@ const handleCancelRide: ToolHandler = async ({ uberClient, userTokens }, args) =
 };
 
 const handleQuote: ToolHandler = async ({ quoteDeps }, args) => {
-  const { destino, origem, paradas } = QuoteSchema.parse(args);
-  const result = await quoteRide({ destino, origem, paradas }, quoteDeps);
+  const { destino, origem, paradas, pago } = QuoteSchema.parse(args);
+  const result = await quoteRide({ destino, origem, paradas, pago }, quoteDeps);
   return JSON.stringify(result, null, 2);
 };
 
 const handleChamar: ToolHandler = async ({ quoteDeps }, args) => {
-  const { destino, origem, paradas, produto, confirm } = ChamarSchema.parse(args);
-  const result = await requestRide({ destino, origem, paradas, produto, confirm }, quoteDeps);
+  const { destino, origem, paradas, produto, confirm, dry_run } = ChamarSchema.parse(args);
+  const result = await requestRide(
+    { destino, origem, paradas, produto, confirm, dry_run },
+    quoteDeps,
+  );
   return JSON.stringify(result, null, 2);
 };
 
 const handleStatus: ToolHandler = async ({ quoteDeps }, args) => {
   const { origem } = StatusSchema.parse(args ?? {});
   const result = await readTripStatus({ origem }, quoteDeps);
+  return JSON.stringify(result, null, 2);
+};
+
+const handleHealth: ToolHandler = async ({ quoteDeps }, args) => {
+  HealthSchema.parse(args ?? {});
+  const result = await readRiderHealth(quoteDeps);
   return JSON.stringify(result, null, 2);
 };
 
@@ -119,4 +130,5 @@ export const toolHandlers: Record<string, ToolHandler> = {
   uber_quote: handleQuote,
   uber_chamar: handleChamar,
   uber_status: handleStatus,
+  uber_health: handleHealth,
 };

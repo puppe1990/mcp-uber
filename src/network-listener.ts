@@ -1,6 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fetchWithTimeout } from './http.js';
+import {
+  createFileSessionCache,
+  DEFAULT_SESSION_CACHE_PATH,
+  DEFAULT_SESSION_CACHE_TTL_MS,
+  type CachedRiderContext,
+  type SessionCache,
+} from './session-cache.js';
 import {
   extractCapturedSession,
   extractQuoteHints,
@@ -28,6 +36,9 @@ export interface NetworkListenerDeps {
   readFileImpl?: (path: string, encoding: 'utf8') => Promise<string>;
   listLimit?: number;
   maxLookups?: number;
+  cache?: SessionCache | null;
+  cachePath?: string;
+  cacheTtlMs?: number;
 }
 
 export interface CapturedUberSession extends UberWebSession {
@@ -83,7 +94,7 @@ async function getJson(
   path: string,
   fetchImpl: typeof fetch,
 ): Promise<unknown> {
-  const response = await fetchImpl(`${config.serverUrl}${path}`, {
+  const response = await fetchWithTimeout(fetchImpl, `${config.serverUrl}${path}`, {
     headers: { Authorization: `Bearer ${config.token}`, Accept: 'application/json' },
   });
   if (!response.ok) {
@@ -208,7 +219,7 @@ async function paymentFromProductEndpoints(
   return {};
 }
 
-export async function findRiderContext(deps: NetworkListenerDeps = {}): Promise<RiderContext> {
+export async function scanRiderContext(deps: NetworkListenerDeps = {}): Promise<RiderContext> {
   const { config, fetchImpl, items, maxLookups } = await listUberRecords(deps);
   const context: RiderContext = { session: null };
   let productsPickup: Coordinate | undefined;
@@ -248,6 +259,101 @@ export async function findRiderContext(deps: NetworkListenerDeps = {}): Promise<
   context.pickup = statusPickup ?? productsPickup;
   if (!context.cityId && context.session?.cityId) context.cityId = context.session.cityId;
   return context;
+}
+
+function resolveSessionCache(deps: NetworkListenerDeps): SessionCache | null {
+  if (deps.cache === null) return null;
+  if (deps.cache) return deps.cache;
+  if (deps.env?.UBER_SESSION_CACHE === 'off') return null;
+  const path = deps.cachePath ?? deps.env?.UBER_SESSION_CACHE_PATH ?? DEFAULT_SESSION_CACHE_PATH;
+  const rawTtl = Number(deps.env?.UBER_SESSION_CACHE_TTL_MS);
+  const ttlMs =
+    deps.cacheTtlMs ??
+    (Number.isFinite(rawTtl) && rawTtl > 0 ? rawTtl : DEFAULT_SESSION_CACHE_TTL_MS);
+  return createFileSessionCache({ path, ttlMs });
+}
+
+function mergeCachedContext(context: RiderContext, cached: CachedRiderContext | null): void {
+  if (cached?.session && !context.session) {
+    context.session = { ...cached.session, requestId: 'cache', capturedAt: cached.savedAt };
+  }
+  if (cached?.payment && !context.payment) context.payment = cached.payment;
+  if (cached?.pickup && !context.pickup) context.pickup = cached.pickup;
+  if (!context.cityId && context.session?.cityId) context.cityId = context.session.cityId;
+}
+
+async function persistRiderContext(
+  cache: SessionCache,
+  context: RiderContext,
+  liveSession: boolean,
+  livePayment: boolean,
+  cached: CachedRiderContext | null,
+): Promise<void> {
+  if (!context.session || (!liveSession && !livePayment)) return;
+  await cache
+    .save({
+      savedAt: liveSession ? Date.now() : (cached?.savedAt ?? Date.now()),
+      session: {
+        cookie: context.session.cookie,
+        userAgent: context.session.userAgent,
+        cityId: context.session.cityId,
+      },
+      payment: context.payment,
+      pickup: context.pickup,
+    })
+    .catch(() => undefined);
+}
+
+export async function findRiderContext(deps: NetworkListenerDeps = {}): Promise<RiderContext> {
+  const cache = resolveSessionCache(deps);
+  const cached = cache ? await cache.load() : null;
+  let context: RiderContext;
+  try {
+    context = await scanRiderContext(deps);
+  } catch (error) {
+    if (!cached) throw error;
+    context = { session: null };
+  }
+  const liveSession = Boolean(context.session);
+  const livePayment = Boolean(context.payment);
+  mergeCachedContext(context, cached);
+  if (cache) await persistRiderContext(cache, context, liveSession, livePayment, cached);
+  return context;
+}
+
+export interface RiderHealth {
+  sessao: boolean;
+  pagamento: boolean;
+  captura_idade_s: number | null;
+  origem: 'network_listener' | 'cache' | null;
+  erro: string | null;
+}
+
+export async function readRiderHealth(deps: NetworkListenerDeps = {}): Promise<RiderHealth> {
+  try {
+    const context = await findRiderContext(deps);
+    const capturedAt = context.session?.capturedAt ?? null;
+    return {
+      sessao: Boolean(context.session),
+      pagamento: Boolean(context.payment?.paymentProfileUUID),
+      captura_idade_s:
+        capturedAt == null ? null : Math.max(0, Math.round((Date.now() - capturedAt) / 1000)),
+      origem: context.session
+        ? context.session.requestId === 'cache'
+          ? 'cache'
+          : 'network_listener'
+        : null,
+      erro: null,
+    };
+  } catch (error) {
+    return {
+      sessao: false,
+      pagamento: false,
+      captura_idade_s: null,
+      origem: null,
+      erro: error instanceof Error ? error.message : 'erro desconhecido',
+    };
+  }
 }
 
 export async function requireRiderSession(

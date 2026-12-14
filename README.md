@@ -7,8 +7,10 @@ An MCP (Model Context Protocol) server for booking Uber rides through AI assista
 ## Features
 
 - OAuth 2.0 authentication with Uber
-- Live rider fare quotes via `uber_quote` (Network Listener session on `m.uber.com`)
-- Live web ride request via `uber_chamar` (`confirm=true`, mutation `TripRequest`)
+- Live rider fare quotes via `uber_quote` (Network Listener session on `m.uber.com`, payment-aware)
+- Live web ride request via `uber_chamar` (`confirm=true`, mutation `TripRequest`, optional `dry_run`)
+- Session/payment and place caches that survive the Network Listener window
+- `uber_health` diagnostics for session, payment and capture age
 - Get price estimates for rides (official API, OAuth)
 - Request Uber rides (OAuth sandbox `uber_request_ride`)
 - Check ride status
@@ -123,9 +125,10 @@ Add to your Claude Desktop configuration:
 4. **uber_request_ride** - Request an Uber ride
 5. **uber_get_ride_status** - Check ride request status
 6. **uber_cancel_ride** - Cancel a ride request
-7. **uber_quote** - Live personal fares from the rider web session (address or `lat,lng`, optional `paradas[]`). Does not request a ride. Needs a captured `m.uber.com` login in Network Listener (`~/.config/network-listener/config.json`, or `NL_SERVER_URL` / `NL_TOKEN`). Extra stops go in GraphQL `destinations` before the final drop. Never logs cookies or payment UUIDs.
-8. **uber_chamar** - Requests the ride on the rider web session (mutation `TripRequest`). Requires `confirm=true`. Refuses if GetStatus is already on a trip. Needs an Uber place id (address, not bare `lat,lng`). Optional `produto` and `paradas[]`. Returns `{ uuid, produto, preco, origem, destino, paradas }` without cookie, payment or fare UUIDs.
+7. **uber_quote** - Live personal fares from the rider web session (address or `lat,lng`, optional `paradas[]`, optional `pago`). Does not request a ride. Uses the captured `m.uber.com` login (`~/.config/network-listener/config.json`, or `NL_SERVER_URL` / `NL_TOKEN`) and falls back to `~/.config/mcp-uber/session.json`; sends the captured payment by default. Returns `com_pagamento` alongside `produtos`. Never logs cookies or payment UUIDs.
+8. **uber_chamar** - Requests the ride on the rider web session (mutation `TripRequest`). Requires `confirm=true` (or `dry_run=true` to preview product/price/rendezvous without requesting). Refuses if GetStatus is already on a trip. Needs an Uber place id (address, not bare `lat,lng`). Optional `produto` and `paradas[]`. Returns `{ uuid, produto, preco, origem, destino, paradas, rendezvous_fallback }` without cookie, payment or fare UUIDs.
 9. **uber_status** - Live GetStatus: whether the driver accepted and minutes to pickup (`eta_min` / `eta_texto`). Optional `origem`. Does not request a ride. Omits driver name, plate and uuid.
+10. **uber_health** - Diagnostics: whether a rider session and payment profile are available, capture age in seconds and source (`network_listener` or `cache`). Returns listener errors instead of throwing. Never returns the cookie.
 
 ## OAuth Flow
 
@@ -145,6 +148,32 @@ The MCP server requires the following environment variables:
 - `UBER_CLIENT_SECRET`: Your Uber app client secret
 - `UBER_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:3000/callback`)
 - `UBER_ENVIRONMENT`: Either `sandbox` or `production` (default: `sandbox`)
+- `NL_SERVER_URL` / `NL_TOKEN`: Network Listener endpoint and token (or `~/.config/network-listener/config.json`)
+- `UBER_SESSION_CACHE`: `off` disables the `~/.config/mcp-uber/session.json` cache (default: on)
+- `UBER_SESSION_CACHE_PATH` / `UBER_SESSION_CACHE_TTL_MS`: session cache path and TTL (default 30 min)
+- `UBER_PLACES_CACHE`: `off` disables the `~/.config/mcp-uber/places.json` cache (default: on)
+- `UBER_PLACES_PATH`: place cache path
+- `UBER_HTTP_TIMEOUT_MS`: fetch timeout for Uber/Network Listener calls (default `15000`)
+
+### Web caches and place registration
+
+The Network Listener keeps only the latest captures, so the rider cookie and payment profile can vanish between calls. The MCP persists the last good session/payment/pickup to `~/.config/mcp-uber/session.json` (mode 0600, 30 min TTL) and falls back to it when the listener is empty or down.
+
+`www.uber.com/api/loadTSPlaceDetails` answers 404 `ERR_MISSING_HANDLER`, so address lookups need a long-lived place entry with id, provider and coordinates. Save one once:
+
+```bash
+npm run build
+node scripts/place-save.mjs --query "Rua Herval, 1211, Belém, São Paulo - SP" \
+  --id <uber-place-id> --provider uber_places --lat -23.53968 --lng -46.5836874 \
+  --label "Rua Herval, 1211 - Belém"
+```
+
+Use `--remove` to delete an entry. The place cache lives in `~/.config/mcp-uber/places.json` (0600). CLI preview:
+
+```bash
+node scripts/chamar.mjs --origem "..." --destino "..." --paradas "..." --produto Black --dry-run
+node scripts/chamar.mjs --origem "..." --destino "..." --paradas "..." --produto Black --confirm --json
+```
 
 ## Testing Your Integration
 
@@ -186,6 +215,7 @@ The MCP server requires the following environment variables:
 2. **Use environment variables**: Don't hardcode credentials
 3. **Implement proper token storage**: The current in-memory storage is for demo only
 4. **Validate redirect URIs**: Ensure your callback URLs are properly configured
+5. **Protect the local caches**: `~/.config/mcp-uber/session.json` holds the rider cookie (mode 0600); never print, commit or copy it. `places.json` holds place ids and coordinates.
 
 ### API Limitations
 

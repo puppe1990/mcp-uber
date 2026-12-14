@@ -13,6 +13,7 @@ export interface QuoteInput {
   destino: string;
   origem?: string;
   paradas?: string[];
+  pago?: boolean;
 }
 
 export interface QuotePlace {
@@ -25,6 +26,7 @@ export interface QuoteResult extends CotacaoProdutos {
   origem: QuotePlace;
   destino: QuotePlace;
   paradas: QuotePlace[];
+  com_pagamento: boolean;
 }
 
 export interface QuoteDeps extends NetworkListenerDeps {
@@ -122,11 +124,12 @@ export async function quoteRide(input: QuoteInput, deps: QuoteDeps = {}): Promis
     userAgent: session.userAgent,
   });
   const paradas = await resolveParadas(input.paradas, origem, session, deps);
+  const payment = input.pago === false ? undefined : context.payment;
   const payload = await postUberGraphql({
     session,
     operationName: 'Products',
     query: PRODUCTS_QUERY,
-    variables: productsVariables(origem, [...paradas, destino], context.payment),
+    variables: productsVariables(origem, [...paradas, destino], payment),
     fetchImpl: deps.fetchImpl,
   });
   const parsed = parseProducts(payload);
@@ -134,6 +137,7 @@ export async function quoteRide(input: QuoteInput, deps: QuoteDeps = {}): Promis
     origem: toQuotePlace(origem),
     destino: toQuotePlace(destino),
     paradas: paradas.map(toQuotePlace),
+    com_pagamento: Boolean(payment?.paymentProfileUUID),
     ...parsed,
   };
 }
