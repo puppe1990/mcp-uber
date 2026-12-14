@@ -4,10 +4,18 @@ export interface ChamarCliInput {
   paradas: string[];
   produto?: string;
   confirm: boolean;
+  dry_run: boolean;
+  json: boolean;
 }
 
 export function parseChamarArgs(argv: string[]): ChamarCliInput {
-  const input: ChamarCliInput = { confirm: false, paradas: [], destino: '' };
+  const input: ChamarCliInput = {
+    confirm: false,
+    dry_run: false,
+    json: false,
+    paradas: [],
+    destino: '',
+  };
   for (let i = 0; i < argv.length; i += 1) {
     applyChamarFlag(input, argv[i], argv[i + 1], (skip) => {
       i += skip;
@@ -27,6 +35,14 @@ function applyChamarFlag(
 ): void {
   if (flag === '--confirm') {
     input.confirm = true;
+    return;
+  }
+  if (flag === '--dry-run') {
+    input.dry_run = true;
+    return;
+  }
+  if (flag === '--json') {
+    input.json = true;
     return;
   }
   if (!next) return;
