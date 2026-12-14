@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseProducts } from '../src/products.js';
+import { parseFareTickets, parseProducts, pickFareTicket } from '../src/products.js';
 
 const envelope = {
   data: {
@@ -125,5 +125,46 @@ describe('parseProducts', () => {
 
   it('throws the GraphQL message when products are missing', () => {
     expect(() => parseProducts({ errors: [{ message: 'UNAUTHORIZED' }] })).toThrow(/UNAUTHORIZED/);
+  });
+});
+
+const ticketsEnvelope = {
+  data: {
+    products: {
+      defaultVVID: 3825,
+      tiers: [
+        {
+          title: 'Economy',
+          products: [
+            {
+              id: 3825,
+              displayName: 'UberX',
+              isAvailable: true,
+              fares: [{ fare: 'R$21.93', fareAmountE5: 2193000, capacity: 4, meta: '{}' }],
+            },
+            {
+              id: 1214,
+              displayName: 'Black',
+              isAvailable: true,
+              fares: [{ fare: 'R$24.99', fareAmountE5: 2499000, capacity: 4, meta: '{}' }],
+            },
+          ],
+        },
+      ],
+    },
+  },
+};
+
+describe('pickFareTicket', () => {
+  const tickets = parseFareTickets(ticketsEnvelope);
+
+  it('accepts the X alias for UberX', () => {
+    expect(pickFareTicket(tickets.produtos, tickets.default_vvid, 'X').nome).toBe('UberX');
+  });
+
+  it('lists the available products when the name does not match', () => {
+    expect(() => pickFareTicket(tickets.produtos, tickets.default_vvid, 'Moto')).toThrow(
+      'Não achei o produto "Moto" na grade da Uber. Disponíveis: UberX (3825), Black (1214).',
+    );
   });
 });

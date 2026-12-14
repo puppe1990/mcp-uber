@@ -160,6 +160,15 @@ function foldNome(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
 
+const PRODUCT_ALIASES: Record<string, string> = {
+  x: 'uberx',
+  'uber x': 'uberx',
+};
+
+function productNames(produtos: FareTicket[]): string {
+  return produtos.map((item) => `${item.nome} (${item.id})`).join(', ') || 'nenhum';
+}
+
 export function pickFareTicket(
   produtos: FareTicket[],
   defaultVvid: string | null,
@@ -167,11 +176,14 @@ export function pickFareTicket(
 ): FareTicket {
   const needle = produto?.trim() ? foldNome(produto) : '';
   if (needle) {
+    const target = PRODUCT_ALIASES[needle] ?? needle;
     const match = produtos.find(
-      (item) => foldNome(item.nome) === needle || item.id === produto?.trim(),
+      (item) => foldNome(item.nome) === target || item.id === produto?.trim(),
     );
     if (match) return match;
-    throw new Error(`Não achei o produto "${produto}" na grade da Uber.`);
+    throw new Error(
+      `Não achei o produto "${produto}" na grade da Uber. Disponíveis: ${productNames(produtos)}.`,
+    );
   }
   const byDefault = produtos.find((item) => item.id === defaultVvid);
   if (byDefault) return byDefault;
