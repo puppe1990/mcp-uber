@@ -210,6 +210,7 @@ describe('requestRide', () => {
       uuid: 'trip-uuid',
       produto: 'UberX',
       preco: 'R$21.93',
+      rendezvous_fallback: false,
     });
     expect(JSON.stringify(result)).not.toContain(FAKE_COOKIE);
     expect(JSON.stringify(result)).not.toContain('pay-uuid-test');
@@ -226,5 +227,67 @@ describe('requestRide', () => {
         { fetchImpl, loadContext: async () => riderContext },
       ),
     ).rejects.toThrow(SESSION_EXPIRED_MESSAGE);
+  });
+
+  it('previews the chosen fare without posting TripRequest', async () => {
+    let tripCalled = false;
+    const result = await requestRide(
+      {
+        origem: 'Rua Herval, 1211',
+        destino: 'Rua Herval, 1211',
+        paradas: ['Jardim Escola Xereta'],
+        produto: 'UberX',
+        confirm: false,
+        dry_run: true,
+      },
+      {
+        fetchImpl: graphqlRouter({
+          places: true,
+          GetStatus: idleStatus,
+          Products: productsEnvelope,
+          PudoLocationRefinement: refinement,
+          onTripRequest: () => {
+            tripCalled = true;
+          },
+        }),
+        loadContext: async () => riderContext,
+      },
+    );
+
+    expect(result).toMatchObject({
+      dry_run: true,
+      produto: 'UberX',
+      preco: 'R$21.93',
+      uuid: '',
+      rendezvous_fallback: false,
+    });
+    expect(tripCalled).toBe(false);
+  });
+
+  it('flags a rendezvous fallback when Uber returns no access points', async () => {
+    let sent: Record<string, unknown> | undefined;
+    const result = await requestRide(
+      { origem: 'Rua Herval, 1211', destino: 'Rua Herval, 1211', produto: 'UberX', confirm: true },
+      {
+        fetchImpl: graphqlRouter({
+          places: true,
+          GetStatus: idleStatus,
+          Products: productsEnvelope,
+          PudoLocationRefinement: { data: { pudoLocationRefinement: { locations: [] } } },
+          GetPrePlusOnesData: { data: { ftux: null } },
+          TripRequest: { data: { tripRequest: { uuid: 'trip-uuid' } } },
+          onTripRequest: (body) => {
+            sent = body;
+          },
+        }),
+        loadContext: async () => riderContext,
+      },
+    );
+
+    expect(result.rendezvous_fallback).toBe(true);
+    const variables = sent?.variables as {
+      origin?: { rendezvous?: { id?: string } };
+    };
+    expect(variables.origin?.rendezvous?.id).toBe('place-herval');
   });
 });

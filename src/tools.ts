@@ -71,6 +71,10 @@ export const ChamarSchema = z.object({
   confirm: z
     .boolean()
     .describe('Precisa ser true para disparar o TripRequest. Sem confirm=true a tool recusa.'),
+  dry_run: z
+    .boolean()
+    .optional()
+    .describe('Simula o pedido sem TripRequest: devolve produto, preço e rendezvous escolhidos.'),
 });
 
 export const StatusSchema = z.object({

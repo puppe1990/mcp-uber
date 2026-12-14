@@ -98,8 +98,11 @@ const handleQuote: ToolHandler = async ({ quoteDeps }, args) => {
 };
 
 const handleChamar: ToolHandler = async ({ quoteDeps }, args) => {
-  const { destino, origem, paradas, produto, confirm } = ChamarSchema.parse(args);
-  const result = await requestRide({ destino, origem, paradas, produto, confirm }, quoteDeps);
+  const { destino, origem, paradas, produto, confirm, dry_run } = ChamarSchema.parse(args);
+  const result = await requestRide(
+    { destino, origem, paradas, produto, confirm, dry_run },
+    quoteDeps,
+  );
   return JSON.stringify(result, null, 2);
 };
 
