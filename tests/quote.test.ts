@@ -91,6 +91,7 @@ describe('quoteRide', () => {
     });
     expect(result.destino.lat).toBe(-23.6345526);
     expect(result.default_vvid).toBe('3825');
+    expect(result.com_pagamento).toBe(true);
   });
 
   it('uses the last captured pickup when origem is omitted', async () => {
@@ -160,5 +161,29 @@ describe('quoteRide', () => {
       lng: -46.5836905,
       label: '-23.53968,-46.5836905',
     });
+  });
+
+  it('omits payment when pago is false, even with a captured profile', async () => {
+    let sent: Record<string, unknown> | undefined;
+    const result = await quoteRide(
+      { origem: '-23.5419961,-46.5926678', destino: '-23.6345526,-46.788669', pago: false },
+      { fetchImpl: graphqlFetch((body) => (sent = body)), loadContext: async () => riderContext },
+    );
+
+    const variables = sent?.variables as Record<string, unknown>;
+    expect(variables.payment).toBeUndefined();
+    expect(result.com_pagamento).toBe(false);
+  });
+
+  it('marks com_pagamento false when the session has no payment profile', async () => {
+    const result = await quoteRide(
+      { origem: '-23.54,-46.59', destino: '-23.63,-46.78' },
+      {
+        fetchImpl: graphqlFetch(),
+        loadContext: async () => ({ ...riderContext, payment: undefined }),
+      },
+    );
+
+    expect(result.com_pagamento).toBe(false);
   });
 });

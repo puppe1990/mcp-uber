@@ -92,8 +92,8 @@ const handleCancelRide: ToolHandler = async ({ uberClient, userTokens }, args) =
 };
 
 const handleQuote: ToolHandler = async ({ quoteDeps }, args) => {
-  const { destino, origem, paradas } = QuoteSchema.parse(args);
-  const result = await quoteRide({ destino, origem, paradas }, quoteDeps);
+  const { destino, origem, paradas, pago } = QuoteSchema.parse(args);
+  const result = await quoteRide({ destino, origem, paradas, pago }, quoteDeps);
   return JSON.stringify(result, null, 2);
 };
 

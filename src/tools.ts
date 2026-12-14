@@ -48,6 +48,10 @@ export const QuoteSchema = z.object({
     .array(z.string())
     .optional()
     .describe('Paradas extras entre origem e destino, na ordem da viagem (endereço ou lat,lng).'),
+  pago: z
+    .boolean()
+    .optional()
+    .describe('Inclui a forma de pagamento da sessão na cotação (padrão: true quando existir).'),
 });
 
 export const ChamarSchema = z.object({
