@@ -1,4 +1,5 @@
 import { quoteRide, type QuoteDeps } from './quote.js';
+import { readRiderHealth } from './network-listener.js';
 import { requestRide } from './request-ride.js';
 import { readTripStatus } from './trip-status.js';
 import type { UberClient } from './uber-client.js';
@@ -6,6 +7,7 @@ import {
   AuthorizeSchema,
   CancelRideSchema,
   ChamarSchema,
+  HealthSchema,
   PriceEstimateSchema,
   QuoteSchema,
   RequestRideSchema,
@@ -112,6 +114,12 @@ const handleStatus: ToolHandler = async ({ quoteDeps }, args) => {
   return JSON.stringify(result, null, 2);
 };
 
+const handleHealth: ToolHandler = async ({ quoteDeps }, args) => {
+  HealthSchema.parse(args ?? {});
+  const result = await readRiderHealth(quoteDeps);
+  return JSON.stringify(result, null, 2);
+};
+
 export const toolHandlers: Record<string, ToolHandler> = {
   uber_get_auth_url: handleGetAuthUrl,
   uber_set_access_token: handleSetAccessToken,
@@ -122,4 +130,5 @@ export const toolHandlers: Record<string, ToolHandler> = {
   uber_quote: handleQuote,
   uber_chamar: handleChamar,
   uber_status: handleStatus,
+  uber_health: handleHealth,
 };

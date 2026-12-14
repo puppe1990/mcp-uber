@@ -320,6 +320,41 @@ export async function findRiderContext(deps: NetworkListenerDeps = {}): Promise<
   return context;
 }
 
+export interface RiderHealth {
+  sessao: boolean;
+  pagamento: boolean;
+  captura_idade_s: number | null;
+  origem: 'network_listener' | 'cache' | null;
+  erro: string | null;
+}
+
+export async function readRiderHealth(deps: NetworkListenerDeps = {}): Promise<RiderHealth> {
+  try {
+    const context = await findRiderContext(deps);
+    const capturedAt = context.session?.capturedAt ?? null;
+    return {
+      sessao: Boolean(context.session),
+      pagamento: Boolean(context.payment?.paymentProfileUUID),
+      captura_idade_s:
+        capturedAt == null ? null : Math.max(0, Math.round((Date.now() - capturedAt) / 1000)),
+      origem: context.session
+        ? context.session.requestId === 'cache'
+          ? 'cache'
+          : 'network_listener'
+        : null,
+      erro: null,
+    };
+  } catch (error) {
+    return {
+      sessao: false,
+      pagamento: false,
+      captura_idade_s: null,
+      origem: null,
+      erro: error instanceof Error ? error.message : 'erro desconhecido',
+    };
+  }
+}
+
 export async function requireRiderSession(
   deps: NetworkListenerDeps = {},
 ): Promise<RiderContext & { session: CapturedUberSession }> {

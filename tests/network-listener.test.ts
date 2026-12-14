@@ -5,6 +5,7 @@ import {
   findCapturedSession,
   findRiderContext,
   readNetworkListenerConfig,
+  readRiderHealth,
   requireRiderSession,
 } from '../src/network-listener.js';
 
@@ -390,5 +391,55 @@ describe('findRiderContext session cache', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]?.session.cookie).toBe(FAKE_COOKIE);
     expect(saved[0]?.payment?.paymentProfileUUID).toBe('pay-live');
+  });
+});
+
+describe('readRiderHealth', () => {
+  it('reports a cached session and payment with the capture age', async () => {
+    const savedAt = Date.now() - 90_000;
+    const cache = {
+      load: async (): Promise<CachedRiderContext> => ({
+        savedAt,
+        session: { cookie: FAKE_COOKIE, userAgent: 'Mozilla/5.0 cache', cityId: '458' },
+        payment: { paymentProfileUUID: 'pay-uuid-cache', profileType: 'Personal' },
+        pickup: { latitude: -23.5, longitude: -46.5 },
+      }),
+      save: async () => undefined,
+    };
+
+    const health = await readRiderHealth({
+      fetchImpl: async () => jsonResponse({ items: [] }),
+      env: { NL_SERVER_URL: 'https://nl.example', NL_TOKEN: 'token' },
+      readFileImpl: async () => '{}',
+      cache,
+    });
+
+    expect(health).toMatchObject({
+      sessao: true,
+      pagamento: true,
+      origem: 'cache',
+      erro: null,
+    });
+    expect(health.captura_idade_s).toBeGreaterThanOrEqual(89);
+    expect(health.captura_idade_s).toBeLessThanOrEqual(91);
+  });
+
+  it('returns the listener error instead of throwing', async () => {
+    const health = await readRiderHealth({
+      fetchImpl: async () => {
+        throw new Error('NL offline');
+      },
+      env: { NL_SERVER_URL: 'https://nl.example', NL_TOKEN: 'token' },
+      readFileImpl: async () => '{}',
+      cache: null,
+    });
+
+    expect(health).toEqual({
+      sessao: false,
+      pagamento: false,
+      captura_idade_s: null,
+      origem: null,
+      erro: 'NL offline',
+    });
   });
 });

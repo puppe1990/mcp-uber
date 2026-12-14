@@ -77,6 +77,8 @@ export const ChamarSchema = z.object({
     .describe('Simula o pedido sem TripRequest: devolve produto, preço e rendezvous escolhidos.'),
 });
 
+export const HealthSchema = z.object({});
+
 export const StatusSchema = z.object({
   origem: z
     .string()
@@ -172,5 +174,11 @@ export const uberTools: Tool[] = [
     description:
       'Lê GetStatus da corrida web: se o motorista aceitou e o ETA até o embarque. Não pede corrida. Não devolve nome, placa nem uuid.',
     inputSchema: zodToJsonSchema(StatusSchema),
+  },
+  {
+    name: 'uber_health',
+    description:
+      'Diagnóstico da sessão web: sessão e pagamento presentes, idade da captura e origem (Network Listener ou cache). Não devolve cookie.',
+    inputSchema: zodToJsonSchema(HealthSchema),
   },
 ];
