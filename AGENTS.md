@@ -25,7 +25,9 @@ MCP stdio server for Uber. Official OAuth tools book sandbox rides. `uber_quote`
 - `src/request-ride.ts` — `uber_chamar` orchestration (confirm → GetStatus → places → Products → TripRequest)
 - `src/trip-status.ts` — `uber_status` (GetStatus → accepted / ETA)
 - `src/trip-request.ts` — `buildTripRequestVariables` + `requireUberPlace`
-- `src/web-session.ts` / `src/network-listener.ts` — rider cookie from NL; payment from `/api/endpoints` Products when the recent list is GetStatus-only; never echo cookie or payment UUID
+- `src/web-session.ts` / `src/network-listener.ts` — rider cookie from NL; payment from `/api/endpoints` Products when the recent list is GetStatus-only; `readRiderHealth` diagnostics; never echo cookie or payment UUID
+- `src/session-cache.ts` / `src/place-cache.ts` — 0600 local caches (`~/.config/mcp-uber/session.json`, `places.json`) that survive the NL window and the dead `loadTSPlaceDetails` endpoint; `scripts/place-save.mjs` registers places
+- `src/http.ts` — `fetchWithTimeout` wrapper (UBER_HTTP_TIMEOUT_MS)
 - `src/places.ts` / `src/graphql.ts` / `src/products.ts` / `src/queries.ts` — www place search + Products/GetStatus/TripRequest queries
 - `src/oauth-callback-server.ts` — standalone local OAuth callback; excluded from `npm run build`
 - Tests live in `tests/`; `tests/server.test.ts` drives tools over `InMemoryTransport`
@@ -49,6 +51,6 @@ MCP stdio server for Uber. Official OAuth tools book sandbox rides. `uber_quote`
 
 - Ask before: force-push, rewriting `main`, npm publish.
 - Never commit `.env`, tokens or real Uber credentials.
-- Never print NL cookies, `sid`, `jwt-session`, payment UUIDs, fare UUIDs, card PAN, driver or plate.
+- Never print NL cookies, `sid`, `jwt-session`, payment UUIDs, fare UUIDs, card PAN, driver or plate. The local session cache holds the rider cookie (0600) and must never be committed or echoed.
 - `uber_chamar` is the live web request path. `uber_request_ride` stays OAuth sandbox.
 - Pre-commit runs lint-staged + `npm test`; fix the failure instead of using `--no-verify`.
