@@ -28,6 +28,16 @@ function isAuthFailure(status: number, payload: unknown): boolean {
   return text.includes('unauthorized') || text.includes('not authenticated');
 }
 
+function errorDetail(payload: unknown): string {
+  const record = payload as {
+    errors?: Array<{ message?: unknown }>;
+    data?: { message?: unknown; code?: unknown };
+  } | null;
+  const message = record?.errors?.[0]?.message ?? record?.data?.message ?? record?.data?.code ?? '';
+  if (typeof message !== 'string' || !message) return '';
+  return ` (${message.slice(0, 200)})`;
+}
+
 export async function postUberGraphql({
   session,
   operationName,
@@ -46,7 +56,7 @@ export async function postUberGraphql({
   }
   if (!response.ok) {
     throw new Error(
-      `Uber GraphQL ${operationName} falhou: ${response.status} ${response.statusText}`,
+      `Uber GraphQL ${operationName} falhou: ${response.status} ${response.statusText}${errorDetail(payload)}`,
     );
   }
   return payload;
