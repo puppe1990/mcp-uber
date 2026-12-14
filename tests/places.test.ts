@@ -51,6 +51,7 @@ describe('resolvePlace', () => {
         query: '-23.54,-46.59',
         type: 'pickup',
         fetchImpl,
+        placeCache: null,
       }),
     ).resolves.toEqual({
       latitude: -23.54,
@@ -108,6 +109,7 @@ describe('resolvePlace', () => {
         type: 'destination',
         bias: { latitude: -23.54, longitude: -46.59 },
         fetchImpl,
+        placeCache: null,
       }),
     ).resolves.toEqual({
       latitude: -23.6345526,
@@ -145,6 +147,7 @@ describe('resolvePlace', () => {
       type: 'destination',
       cookie: 'sid=session-abc',
       fetchImpl,
+      placeCache: null,
     });
   });
 
@@ -156,7 +159,71 @@ describe('resolvePlace', () => {
       });
 
     await expect(
-      resolvePlace({ query: 'lugar nenhum xyz', type: 'destination', fetchImpl }),
+      resolvePlace({
+        query: 'lugar nenhum xyz',
+        type: 'destination',
+        fetchImpl,
+        placeCache: null,
+      }),
     ).rejects.toThrow(/Não achei o endereço "lugar nenhum xyz"/);
+  });
+
+  it('uses a cached place before calling Uber', async () => {
+    const fetchImpl: typeof fetch = async () => {
+      throw new Error('should not fetch');
+    };
+    const cache = {
+      get: async () => ({
+        latitude: -23.53968,
+        longitude: -46.5836874,
+        label: 'Rua Herval, 1211 - Belém',
+        id: '89c05a98-8d7e-a330-bd30-0207c7c0d007',
+        provider: 'uber_places',
+        source: 'SEARCH',
+      }),
+    };
+
+    await expect(
+      resolvePlace({
+        query: 'Rua Herval, 1211',
+        type: 'pickup',
+        fetchImpl,
+        placeCache: cache,
+      }),
+    ).resolves.toMatchObject({
+      latitude: -23.53968,
+      id: '89c05a98-8d7e-a330-bd30-0207c7c0d007',
+      provider: 'uber_places',
+    });
+  });
+
+  it('explains how to save the place when the details endpoint is gone', async () => {
+    const fetchImpl: typeof fetch = async (url) => {
+      if (String(url).includes('/api/pudoLocationSearch')) {
+        return new Response(JSON.stringify({ status: 'success', data: searchHits }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          status: 'failure',
+          data: {
+            message: 'Missing RPC handler for loadTSPlaceDetails',
+            code: 'ERR_MISSING_HANDLER',
+          },
+        }),
+        { status: 404, statusText: 'Not Found', headers: { 'content-type': 'application/json' } },
+      );
+    };
+
+    await expect(
+      resolvePlace({
+        query: 'Jardim Triângulo',
+        type: 'destination',
+        fetchImpl,
+        placeCache: null,
+      }),
+    ).rejects.toThrow(/place-save\.mjs/);
   });
 });
