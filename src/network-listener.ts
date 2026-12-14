@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { fetchWithTimeout } from './http.js';
 import {
   createFileSessionCache,
   DEFAULT_SESSION_CACHE_PATH,
@@ -93,7 +94,7 @@ async function getJson(
   path: string,
   fetchImpl: typeof fetch,
 ): Promise<unknown> {
-  const response = await fetchImpl(`${config.serverUrl}${path}`, {
+  const response = await fetchWithTimeout(fetchImpl, `${config.serverUrl}${path}`, {
     headers: { Authorization: `Bearer ${config.token}`, Accept: 'application/json' },
   });
   if (!response.ok) {

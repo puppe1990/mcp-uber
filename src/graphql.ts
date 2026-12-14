@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './http.js';
 import {
   GRAPHQL_URL,
   SESSION_EXPIRED_MESSAGE,
@@ -45,7 +46,7 @@ export async function postUberGraphql({
   variables,
   fetchImpl = fetch,
 }: GraphqlRequest): Promise<unknown> {
-  const response = await fetchImpl(GRAPHQL_URL, {
+  const response = await fetchWithTimeout(fetchImpl, GRAPHQL_URL, {
     method: 'POST',
     headers: buildUberWebHeaders(session),
     body: JSON.stringify({ operationName, variables, query }),

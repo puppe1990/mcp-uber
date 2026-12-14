@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './http.js';
 import { createFilePlaceCache, DEFAULT_PLACE_CACHE_PATH, type PlaceCache } from './place-cache.js';
 import type { Coordinate } from './web-session.js';
 import { DEFAULT_USER_AGENT } from './web-session.js';
@@ -90,7 +91,7 @@ function wwwHeaders(deps: PlaceDeps): Record<string, string> {
 
 async function postJson(url: string, body: unknown, deps: PlaceDeps): Promise<unknown> {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  const response = await fetchImpl(url, {
+  const response = await fetchWithTimeout(fetchImpl, url, {
     method: 'POST',
     headers: wwwHeaders(deps),
     body: JSON.stringify(body),
